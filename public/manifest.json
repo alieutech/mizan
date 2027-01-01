@@ -18,7 +18,7 @@
       "purpose": "any"
     },
     {
-      "src": "/images/mizan-logo.png",
+      "src": "/images/mizan-icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
