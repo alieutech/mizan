@@ -1,34 +1,24 @@
-export interface VerseResult {
+/** Always as received from Quran Foundation, never written by AI. */
+export interface Ayah {
   verse_key: string
   surah_name: string
   arabic: string
-  translation: string
-  relevance: number
-  connection: string
-  // Enriched from Quran Foundation API
-  audio_url?: string
-  tafsir?: string
-  word_count?: number
+  /** Null when it could not be had. The page then says so. */
+  translation: string | null
 }
 
 export interface MatchResponse {
-  situation_summary: string
-  verses: VerseResult[]
+  themes: string[]
+  /** The person may be in danger, so the page asks them to reach someone. */
+  urgent: boolean
+  ayahs: Ayah[]
 }
 
-export interface SavedVerse {
-  verse_key: string
-  surah_name: string
-  translation: string
-  arabic: string
+export interface SavedVerse extends Ayah {
   situation: string
   saved_at: string
-}
-
-export interface Reflection {
-  text: string
-  situation: string
-  date: string
+  /** Missing on those saved while the translation was still written by AI. */
+  source?: 'quran-foundation'
 }
 
 export interface QuranChapter {
@@ -37,19 +27,4 @@ export interface QuranChapter {
   name_arabic: string
   verses_count: number
   revelation_place: string
-}
-
-export interface QuranVerse {
-  verse_key: string
-  text_uthmani: string
-  translations: Array<{ text: string; resource_name?: string }>
-  audio?: { url: string }
-}
-
-export interface VotdData {
-  verse_key: string
-  arabic: string
-  translation: string
-  tafsir: string | null
-  audio_url?: string
 }

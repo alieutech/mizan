@@ -1,201 +1,142 @@
+import type { Ayah, QuranChapter } from './types'
+
 /**
- * Quran Foundation API Service
- * Handles OAuth2 client credentials flow + content API calls
+ * The only source of Quran text, translations and tafsir in Mizan.
  * Docs: https://api-docs.quran.foundation
+ *
+ * Nothing here makes up for missing data. An ayah without its Arabic is not shown at all,
+ * and one without its translation is shown with a note that it is missing.
  */
 
-const QF_AUTH_URL = (
-  process.env.QF_AUTH_URL ?? "https://oauth2.quran.foundation/oauth2/token"
-).trim()
-const QF_API_URL = (
-  process.env.QF_API_URL ?? "https://apis.quran.foundation/content/api/v4"
-).trim()
+const env = (name: string, fallback: string) => (process.env[name] || fallback).trim()
+const QF_AUTH_URL = env('QF_AUTH_URL', 'https://oauth2.quran.foundation/oauth2/token')
+const QF_API_URL = env('QF_API_URL', 'https://apis.quran.foundation/content/api/v4')
+const PUBLIC_API_URL = env('QURAN_PUBLIC_API_URL', 'https://api.quran.com/api/v4')
 
-// Public fallback (no auth needed) - api.quran.com
-const PUBLIC_API_URL = "https://api.quran.com/api/v4"
+const SAHIH_INTERNATIONAL = 20
+const IBN_KATHIR_ENGLISH = 169
+
+const TIMEOUT_MS = 8000
+const ONE_HOUR = 3600
 
 let cachedToken: { token: string; expiresAt: number } | null = null
 
-// ── OAuth2 Token ──
-async function getAccessToken(): Promise<string | null> {
-  const clientId = process.env.QF_CLIENT_ID
-  const clientSecret = process.env.QF_CLIENT_SECRET
-
-  if (!clientId || !clientSecret) return null
-
-  // Return cached token if still valid (with 60s buffer)
-  if (cachedToken && Date.now() < cachedToken.expiresAt - 60000) {
-    return cachedToken.token
-  }
-
-  try {
-    const res = await fetch(QF_AUTH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
-      },
-      body: "grant_type=client_credentials&scope=content",
-    })
-
-    if (!res.ok) throw new Error(`Auth failed: ${res.status}`)
-
-    const data = await res.json()
-    cachedToken = {
-      token: data.access_token,
-      expiresAt: Date.now() + data.expires_in * 1000,
-    }
-    return cachedToken.token
-  } catch (err) {
-    console.error("QF OAuth2 error:", err)
-    return null
-  }
-}
-
-// ── Authenticated QF API request ──
-async function qfFetch(path: string) {
-  const token = await getAccessToken()
-  const clientId = process.env.QF_CLIENT_ID
-
-  if (!token || !clientId) {
-    // Fall back to public API
-    return publicApiFetch(path)
-  }
-
-  const res = await fetch(`${QF_API_URL}${path}`, {
+async function getAccessToken(clientId: string, clientSecret: string): Promise<string> {
+  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.token
+  const res = await fetch(QF_AUTH_URL, {
+    method: 'POST',
     headers: {
-      "x-auth-token": token,
-      "x-client-id": clientId,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
     },
-    next: { revalidate: 3600 }, // Cache for 1 hour
+    body: 'grant_type=client_credentials&scope=content',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   })
+  if (!res.ok) throw new Error(`Quran Foundation refused the credentials: ${res.status}`)
+  const data = await res.json()
+  cachedToken = { token: data.access_token, expiresAt: Date.now() + (data.expires_in - 60) * 1000 }
+  return cachedToken.token
+}
 
-  // 401 — stale token, clear and retry once with a fresh one
-  if (res.status === 401) {
-    cachedToken = null
-    return qfFetch(path)
-  }
-
-  // 403 — token rejected by this API endpoint (e.g. prelive/prod mismatch)
-  // Fall back to public API rather than throwing
-  if (res.status === 403) {
-    return publicApiFetch(path)
-  }
-
-  if (!res.ok) throw new Error(`QF API error: ${res.status}`)
+async function getJson(url: string, headers: Record<string, string> = {}) {
+  const res = await fetch(url, {
+    headers,
+    next: { revalidate: ONE_HOUR },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (!res.ok) throw new Error(`${res.status} from ${new URL(url).host}`)
   return res.json()
 }
 
-// ── Public API fallback (no credentials needed) ──
-async function publicApiFetch(path: string) {
-  const res = await fetch(`${PUBLIC_API_URL}${path}`, {
-    next: { revalidate: 3600 },
-  })
-  if (!res.ok) throw new Error(`Public API error: ${res.status}`)
-  return res.json()
+/** Asks Quran Foundation, and the public Quran.com API when there are no credentials or that fails. */
+async function quranFetch(path: string) {
+  const clientId = process.env.QF_CLIENT_ID?.trim()
+  const clientSecret = process.env.QF_CLIENT_SECRET?.trim()
+  if (clientId && clientSecret) {
+    try {
+      const token = await getAccessToken(clientId, clientSecret)
+      return await getJson(`${QF_API_URL}${path}`, { 'x-auth-token': token, 'x-client-id': clientId })
+    } catch (error) {
+      cachedToken = null
+      console.error('Quran Foundation API:', error)
+    }
+  }
+  return getJson(`${PUBLIC_API_URL}${path}`)
 }
 
-// ── Public API methods ──
+const ENTITIES: Record<string, string> = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }
 
-export async function getChapters(language = "en") {
-  try {
-    const data = await qfFetch(`/chapters?language=${language}`)
-    return data.chapters || []
-  } catch {
-    return []
+/** The words alone. The number of a footnote is removed together with its tag. */
+export function plainText(html: string): string {
+  return html
+    .replace(/<sup[^>]*>.*?<\/sup>/gs, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, entity => ENTITIES[entity])
+    .trim()
+}
+
+const isAyahKey = (key: string) => /^\d{1,3}:\d{1,3}$/.test(key)
+
+export async function getChapters(): Promise<QuranChapter[]> {
+  const { chapters } = await quranFetch('/chapters?language=en')
+  if (!chapters?.length) throw new Error('No chapters received')
+  return chapters
+}
+
+function toAyah(verse: any, surahName: string): Ayah {
+  if (!verse?.text_uthmani) throw new Error(`No Arabic text received for ${verse?.verse_key}`)
+  const translation = verse.translations?.find((one: any) => one.resource_id === SAHIH_INTERNATIONAL)?.text
+  return {
+    verse_key: verse.verse_key,
+    surah_name: surahName,
+    arabic: verse.text_uthmani,
+    translation: translation ? plainText(translation) : null,
   }
 }
 
-export async function getChapter(id: number, language = "en") {
-  try {
-    const data = await qfFetch(`/chapters/${id}?language=${language}`)
-    return data.chapter || null
-  } catch {
-    return null
-  }
+const FIELDS = `language=en&words=false&translations=${SAHIH_INTERNATIONAL}&fields=text_uthmani`
+
+/** In the order asked for. Fails as a whole when one of them cannot be had. */
+export async function getAyahs(keys: readonly string[]): Promise<Ayah[]> {
+  if (!keys.every(isAyahKey)) throw new Error('Not the key of an ayah')
+  const chapters = await getChapters()
+  return Promise.all(
+    keys.map(async key => {
+      const { verse } = await quranFetch(`/verses/by_key/${key}?${FIELDS}`)
+      const surah = chapters.find(({ id }) => id === Number(key.split(':')[0]))
+      return toAyah(verse, surah?.name_simple ?? '')
+    }),
+  )
 }
 
-export async function getVersesByChapter(
-  chapterId: number,
-  options: { page?: number; perPage?: number; translationId?: number } = {}
-) {
-  const { page = 1, perPage = 50, translationId = 131 } = options
-  try {
-    const data = await qfFetch(
-      `/verses/by_chapter/${chapterId}?language=en&words=false&translations=${translationId}&fields=text_uthmani&page=${page}&per_page=${perPage}`
-    )
-    return data.verses || []
-  } catch {
-    return []
-  }
+const PER_PAGE = 50
+
+export async function getChapterAyahs(id: number): Promise<Ayah[]> {
+  const chapter = (await getChapters()).find(one => one.id === id)
+  if (!chapter) throw new Error(`No chapter ${id}`)
+  const pages = Array.from({ length: Math.ceil(chapter.verses_count / PER_PAGE) }, (_, index) => index + 1)
+  const parts = await Promise.all(
+    pages.map(page => quranFetch(`/verses/by_chapter/${id}?${FIELDS}&page=${page}&per_page=${PER_PAGE}`)),
+  )
+  const ayahs = parts.flatMap(({ verses }) => verses.map((verse: any) => toAyah(verse, chapter.name_simple)))
+  if (ayahs.length !== chapter.verses_count) throw new Error(`Chapter ${id} is incomplete`)
+  return ayahs
 }
 
-export async function getVerseByKey(
-  verseKey: string,
-  translationId = 131
-) {
-  try {
-    // audio=7 requests Mishary Alafasy recitation URL from QF API
-    const data = await qfFetch(
-      `/verses/by_key/${verseKey}?language=en&words=false&translations=${translationId}&fields=text_uthmani&audio=7`
-    )
-    return data.verse || null
-  } catch {
-    return null
-  }
+/** The whole commentary, as paragraphs. Null when there is none for this ayah. */
+export async function getTafsir(key: string): Promise<string[] | null> {
+  if (!isAyahKey(key)) throw new Error('Not the key of an ayah')
+  const { tafsir } = await quranFetch(`/tafsirs/${IBN_KATHIR_ENGLISH}/by_ayah/${key}`)
+  const paragraphs = (tafsir?.text ?? '')
+    .split(/<\/(?:p|h\d|div|li)>|<br\s*\/?>|\n/)
+    .map(plainText)
+    .filter(Boolean)
+  return paragraphs.length > 0 ? paragraphs : null
 }
 
-export async function getTranslations(language = "en") {
-  try {
-    const data = await qfFetch(`/resources/translations?language=${language}`)
-    return data.translations || []
-  } catch {
-    return []
-  }
-}
-
-export async function getTafsirByVerseKey(
-  verseKey: string,
-  tafsirId = 169 // Ibn Kathir
-) {
-  try {
-    const data = await qfFetch(`/tafsirs/${tafsirId}/by_ayah/${verseKey}`)
-    return data.tafsir || null
-  } catch {
-    return null
-  }
-}
-
-export async function getAudioRecitations() {
-  try {
-    const data = await qfFetch("/resources/recitations")
-    return data.recitations || []
-  } catch {
-    return []
-  }
-}
-
-export async function getAudioByChapter(
-  recitationId: number,
-  chapterId: number
-) {
-  try {
-    const data = await qfFetch(
-      `/recitations/${recitationId}/by_chapter/${chapterId}`
-    )
-    return data.audio_files || []
-  } catch {
-    return []
-  }
-}
-
-export async function searchVerses(query: string, size = 10) {
-  try {
-    const data = await publicApiFetch(
-      `/search?q=${encodeURIComponent(query)}&size=${size}&language=en`
-    )
-    return data.search?.results || []
-  } catch {
-    return []
-  }
+/** Ayahs that hold the words. Their text is fetched like any other, not taken from the search. */
+export async function searchAyahs(query: string): Promise<Ayah[]> {
+  const { search } = await quranFetch(`/search?q=${encodeURIComponent(query)}&size=10&language=en`)
+  return getAyahs((search?.results ?? []).map((result: any) => result.verse_key))
 }

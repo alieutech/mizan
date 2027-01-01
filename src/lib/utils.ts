@@ -1,12 +1,5 @@
-import { type ClassValue, clsx } from "clsx"
-import { twMerge } from "tailwind-merge"
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
-}
-
-// Mishary Rashid Alafasy recitation via qurancdn CDN
+/** Mishary Alafasy, from the sound files of Quran Foundation. */
 export function getVerseAudioUrl(verseKey: string): string {
-  const [chapter, verse] = verseKey.split(":")
-  return `https://audio.qurancdn.com/Alafasy_128kbps/${chapter.padStart(3, "0")}/${verse.padStart(3, "0")}.mp3`
+  const file = verseKey.split(':').map(part => part.padStart(3, '0')).join('')
+  return `https://verses.quran.com/Alafasy/mp3/${file}.mp3`
 }

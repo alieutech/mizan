@@ -24,7 +24,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: 'Mizan • ميزان',
-  description: 'Find the Quran verse that speaks to your moment.',
+  description: 'Write what you are going through and read ayahs about it.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

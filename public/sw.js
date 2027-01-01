@@ -1,56 +1,37 @@
-const CACHE = 'mizan-v1'
-const STATIC = ['/', '/offline.html', '/images/mizan-logo.png']
+// Pages always come from the network, so that a new version is seen at once.
+// Only files whose name changes with their content are kept.
+const CACHE = 'mizan-v2'
+const OFFLINE = '/offline.html'
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(STATIC)))
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([OFFLINE, '/images/mizan-logo.png'])))
   self.skipWaiting()
 })
 
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
-    )
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(() => self.clients.claim()),
   )
-  self.clients.claim()
 })
 
-self.addEventListener('fetch', e => {
-  const { request } = e
-  if (request.method !== 'GET') return
+async function fromCacheFirst(request) {
+  const cached = await caches.match(request)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.ok) (await caches.open(CACHE)).put(request, response.clone())
+  return response
+}
 
+self.addEventListener('fetch', event => {
+  const { request } = event
   const url = new URL(request.url)
-
-  // Network-first for API — return error JSON when offline
-  if (url.pathname.startsWith('/api/')) {
-    e.respondWith(
-      fetch(request).catch(() =>
-        new Response(JSON.stringify({ error: 'Offline' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      )
-    )
-    return
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE)))
+  } else if (url.pathname.startsWith('/_next/static/') || url.pathname === '/images/mizan-logo.png') {
+    event.respondWith(fromCacheFirst(request))
   }
-
-  // Cache-first for everything else, offline fallback for navigation
-  e.respondWith(
-    caches.match(request).then(cached => {
-      if (cached) return cached
-      return fetch(request)
-        .then(res => {
-          if (res.ok && url.origin === self.location.origin) {
-            const clone = res.clone()
-            caches.open(CACHE).then(c => c.put(request, clone))
-          }
-          return res
-        })
-        .catch(() => {
-          if (request.destination === 'document') {
-            return caches.match('/offline.html')
-          }
-        })
-    })
-  )
 })
