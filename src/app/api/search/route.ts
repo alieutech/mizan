@@ -1,22 +1,13 @@
-import { NextRequest, NextResponse } from "next/server"
-import { searchVerses } from "@/lib/quranApi"
+import { NextRequest, NextResponse } from 'next/server'
+import { searchAyahs } from '@/lib/quranApi'
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url)
-  const query = searchParams.get("q")
-
-  if (!query) {
-    return NextResponse.json({ error: "query required" }, { status: 400 })
-  }
-
+  const query = (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 100)
+  if (!query) return NextResponse.json({ error: 'invalid' }, { status: 400 })
   try {
-    const results = await searchVerses(query)
-    return NextResponse.json({ results })
+    return NextResponse.json({ ayahs: await searchAyahs(query) })
   } catch (error) {
-    console.error("Search error:", error)
-    return NextResponse.json(
-      { error: "Search failed" },
-      { status: 500 }
-    )
+    console.error('Search:', error)
+    return NextResponse.json({ error: 'no-quran' }, { status: 502 })
   }
 }

@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server"
-import { getVerseByKey, getTafsirByVerseKey } from "@/lib/quranApi"
+import { connection, NextResponse } from 'next/server'
+import { getAyahs } from '@/lib/quranApi'
 
-// 30 curated verses — one shown per day of the month, cycling
+// One for each day of the month, starting again after thirty
 const DAILY_VERSES = [
   "2:255",  // Ayat al-Kursi
   "1:1",    // Al-Fatiha
@@ -36,27 +36,13 @@ const DAILY_VERSES = [
 ]
 
 export async function GET() {
-  const dayIndex = (new Date().getDate() - 1) % DAILY_VERSES.length
-  const verseKey = DAILY_VERSES[dayIndex]
-
+  await connection() // the day is that of the visit, not of the build
+  const key = DAILY_VERSES[(new Date().getUTCDate() - 1) % DAILY_VERSES.length]
   try {
-    const [verse, tafsir] = await Promise.all([
-      getVerseByKey(verseKey),
-      getTafsirByVerseKey(verseKey),
-    ])
-
-    return NextResponse.json({
-      verse_key: verseKey,
-      arabic: verse?.text_uthmani || "",
-      translation:
-        verse?.translations?.[0]?.text?.replace(/<[^>]*>/g, "") || "",
-      tafsir: tafsir?.text
-        ? tafsir.text.replace(/<[^>]*>/g, "").slice(0, 300)
-        : null,
-      audio_url: verse?.audio?.url || null,
-    })
+    const [ayah] = await getAyahs([key])
+    return NextResponse.json({ ayah })
   } catch (error) {
-    console.error("Verse of day error:", error)
-    return NextResponse.json({ error: "Failed" }, { status: 500 })
+    console.error('Verse of the day:', error)
+    return NextResponse.json({ error: 'no-quran' }, { status: 502 })
   }
 }

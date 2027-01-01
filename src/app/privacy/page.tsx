@@ -32,7 +32,7 @@ export default function PrivacyPolicy() {
         <div className="space-y-2">
           <p className="text-xs uppercase tracking-widest text-gold font-semibold">Legal</p>
           <h1 className="font-playfair text-3xl text-ink">Privacy Policy</h1>
-          <p className="text-sm text-ink-muted">Last updated: May 2026</p>
+          <p className="text-sm text-ink-muted">Last updated: January 2027</p>
         </div>
 
         <p className="text-sm text-ink-muted leading-relaxed">
@@ -42,14 +42,21 @@ export default function PrivacyPolicy() {
 
         <Section title="1. Information We Collect">
           <p>
-            Mizan does not require an account and does not collect any personally identifiable information.
+            Mizan has no accounts and does not ask for your name, email address or phone number.
           </p>
           <p>
-            When you submit a situation or feeling, that text is sent to Anthropic&apos;s Claude API solely
-            to identify relevant Quran verses. It is not stored on our servers.
+            When you write what you are going through and press the button, that text is sent to
+            Anthropic&apos;s Claude API only to find its subject, such as grief or gratitude. We do not
+            store it. Please leave out names and other details that identify someone. If you choose a
+            subject from the list instead, nothing is sent to Anthropic.
           </p>
           <p>
-            Verses you save are stored exclusively in your browser&apos;s <code>localStorage</code> on your
+            To stop misuse, our server remembers your internet (IP) address for a short time and counts
+            your searches. It keeps this in memory only, not in a file or database. Our hosting
+            provider, Vercel, also receives your IP address, as every website host does.
+          </p>
+          <p>
+            Verses you save, together with what you wrote when you found them, are stored exclusively in your browser&apos;s <code>localStorage</code> on your
             device. This data never leaves your device and is not accessible to us.
           </p>
         </Section>
@@ -59,33 +66,33 @@ export default function PrivacyPolicy() {
           <ul className="list-disc list-inside space-y-2 text-ink-muted">
             <li>
               <span className="text-ink font-medium">Anthropic (Claude API)</span> — your situation text
-              is processed by Claude to find semantically relevant verses. Anthropic&apos;s own privacy
-              policy governs how they handle API inputs. We do not send any identifying information
-              alongside your text.
+              is processed by Claude to find its subject. Anthropic may keep it for a limited time under
+              its own privacy policy. We do not send your IP address or anything else alongside your text.
             </li>
             <li>
               <span className="text-ink font-medium">Quran Foundation API</span> — used to fetch
-              verified Arabic text, translations, and tafsir. No user data is shared with this service.
+              the Arabic text, translation and tafsir. Our server asks for them, so this service does not
+              receive your IP address. It does receive the words you type in the keyword search.
             </li>
             <li>
-              <span className="text-ink font-medium">QuranCDN (audio)</span> — verse recitation audio
-              files are streamed directly from a public CDN. No user data is shared.
+              <span className="text-ink font-medium">Quran.com (audio)</span> — verse recitation audio
+              files are played directly from verses.quran.com, which then receives your IP address.
             </li>
           </ul>
         </Section>
 
         <Section title="3. Cookies & Local Storage">
           <p>
-            Mizan does not use cookies. Your saved verse collection is stored in{' '}
-            <code>localStorage</code> in your browser. You can clear it at any time through your
+            Mizan does not use cookies. Your saved verses, your language and whether you have seen the
+            welcome message are stored in <code>localStorage</code> in your browser. You can clear it at any time through your
             browser&apos;s settings. Clearing site data will permanently remove your saved verses.
           </p>
         </Section>
 
         <Section title="4. Data Retention">
           <p>
-            We do not retain any data on our servers. The text you type is forwarded to the
-            Anthropic API in real time and is not logged or stored by Mizan. Saved verses exist
+            The text you type is passed on to the Anthropic API and is not logged or stored by Mizan.
+            The count of your searches covers ten minutes and is lost when the server restarts. Saved verses exist
             only on your device for as long as you keep them.
           </p>
         </Section>
