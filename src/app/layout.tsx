@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: '/images/mizan-logo.png',
-    apple: '/images/mizan-logo.png',
+    apple: '/images/mizan-icon.png',
   },
 }
 

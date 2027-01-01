@@ -1,6 +1,7 @@
 // Pages always come from the network, so that a new version is seen at once.
-// Only files whose name changes with their content are kept.
-const CACHE = 'mizan-v2'
+// Only the logo and files whose name changes with their content are kept.
+// Change the number below when the logo changes.
+const CACHE = 'mizan-v3'
 const OFFLINE = '/offline.html'
 
 self.addEventListener('install', event => {
